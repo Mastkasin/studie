@@ -16,6 +16,10 @@
       --gold: #fbbf24;
       --silver: #cbd5e1;
       --bronze: #f97316;
+      --refter: #10b981;
+      --olc: #a78bfa;
+      --klas: #38bdf8;
+      --other: #64748b;
       --border: rgba(255, 255, 255, 0.08);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -50,19 +54,13 @@
     }
     .tab.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #0b1020; }
 
-    .banner {
-      background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.35);
-      color: #fde68a; padding: 12px 16px; border-radius: 12px; margin-bottom: 20px;
-      font-size: 0.9rem; display: none;
-    }
-
     .period-bar {
       display: flex; flex-wrap: wrap; justify-content: space-between;
       align-items: center; gap: 12px; margin-bottom: 18px; color: var(--muted); font-size: 0.9rem;
     }
     .search {
       background: var(--card); border: 1px solid var(--border); color: var(--text);
-      padding: 9px 14px; border-radius: 10px; width: 240px; max-width: 100%; font-size: 0.9rem;
+      padding: 9px 14px; border-radius: 10px; width: 260px; max-width: 100%; font-size: 0.9rem;
     }
     .search:focus { outline: 2px solid var(--accent); border-color: transparent; }
 
@@ -93,6 +91,7 @@
       background: var(--card-2); border-radius: 12px; padding: 10px 14px;
       display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 10px;
     }
+    .row.room-row { grid-template-columns: 14px 1fr auto; }
     .rank { font-weight: 800; font-size: 1rem; text-align: center; color: var(--muted); }
     .rank.r1 { color: var(--gold); }
     .rank.r2 { color: var(--silver); }
@@ -101,11 +100,33 @@
     .info { min-width: 0; }
     .name-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
     .name { font-weight: 700; font-size: 0.98rem; }
-    .meta { font-size: 0.78rem; color: var(--muted); }
+    .meta { font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
     .bar-bg { height: 6px; background: rgba(255,255,255,0.08); border-radius: 99px; margin-top: 6px; overflow: hidden; }
     .bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 0.4s ease; }
     .bar-fill.teacher { background: linear-gradient(90deg, #f472b6, #fb923c); }
+    .bar-fill.record { background: linear-gradient(90deg, #fbbf24, #f97316); }
+    .bar-fill.refter { background: var(--refter); }
+    .bar-fill.olc { background: var(--olc); }
+    .bar-fill.klas { background: var(--klas); }
+    .bar-fill.other { background: var(--other); }
+
     .score { font-weight: 800; font-size: 1rem; white-space: nowrap; }
+
+    .stacked-bar {
+      display: flex; height: 14px; border-radius: 99px; overflow: hidden;
+      background: rgba(255,255,255,0.08); margin-bottom: 14px; gap: 2px;
+    }
+    .stacked-seg { height: 100%; transition: width 0.4s ease; }
+    .stacked-seg.refter { background: var(--refter); }
+    .stacked-seg.olc { background: var(--olc); }
+    .stacked-seg.klas { background: var(--klas); }
+    .stacked-seg.other { background: var(--other); }
+
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .dot.refter { background: var(--refter); }
+    .dot.olc { background: var(--olc); }
+    .dot.klas { background: var(--klas); }
+    .dot.other { background: var(--other); }
 
     .grades { display: flex; flex-wrap: wrap; gap: 10px; }
     .grade-chip {
@@ -114,7 +135,7 @@
     }
     .grade-chip strong { display: block; font-size: 1.25rem; color: var(--accent); margin-top: 2px; }
 
-    .empty { color: var(--muted); padding: 18px 0; text-align: center; }
+    .empty { color: var(--muted); padding: 18px 0; text-align: center; font-size: 0.92rem; }
     footer { text-align: center; color: var(--muted); font-size: 0.82rem; margin-top: 28px; }
   </style>
 </head>
@@ -133,13 +154,9 @@
       </div>
     </header>
 
-    <div id="demoBanner" class="banner">
-      Demo-modus actief (voorbeelddata van 1 dec). Vervang <code>API_URL</code> in <code>index.html</code> door je Google Apps Script <code>/exec</code> link voor live data.
-    </div>
-
     <div class="period-bar">
       <span id="periodLabel">Laden...</span>
-      <input id="searchInput" class="search" type="search" placeholder="Zoek klas of leerkracht..." />
+      <input id="searchInput" class="search" type="search" placeholder="Zoek klas, leerkracht of datum..." />
     </div>
 
     <section class="highlights">
@@ -176,6 +193,18 @@
       </div>
     </section>
 
+    <section class="grid">
+      <div class="panel">
+        <h2>🔥 Meeste Studie op één Dag</h2>
+        <div id="recordDayList" class="list"><div class="empty">Gegevens laden...</div></div>
+      </div>
+      <div class="panel">
+        <h2>🏫 Studielokaal Breakdown</h2>
+        <div id="roomStacked" class="stacked-bar" aria-label="Verdeling studielokalen"></div>
+        <div id="roomList" class="list"><div class="empty">Gegevens laden...</div></div>
+      </div>
+    </section>
+
     <section class="panel">
       <h2>📊 Studie per Jaargang</h2>
       <div id="gradeList" class="grades"></div>
@@ -185,36 +214,7 @@
   </div>
 
   <script>
-    // 🔽 PASTE YOUR APPS SCRIPT WEB APP /exec URL HERE 🔽
     const API_URL = 'https://script.google.com/macros/s/AKfycbwPJywfhvJEV9vctXb_5p-MPMa8hLULN5EFU_tjiAxPTnbVM1RxOSsvp5_yHMUXxcq_Tw/exec';
-
-    // Sample fallback data parsed from your Dec 1 Leerlingen.xlsx
-    const DEMO_DATA = {
-      updatedAt: new Date().toISOString(),
-      labels: { day: '2026-12-01', week: 'Week van 2026-11-30', month: '2026-12', year: 'Schooljaar 2026-2027' },
-      periods: {
-        day: {
-          totalStudieHours: 31, totalDaysLogged: 1,
-          classes: [
-            { name: '3F', hours: 3 }, { name: '6C', hours: 3 }, { name: '1G', hours: 2 },
-            { name: '2C', hours: 2 }, { name: '3B', hours: 2 }, { name: '3D', hours: 2 }, { name: '6D', hours: 2 }
-          ],
-          teachers: [
-            { name: 'WOUE', hours: 6, days: 1 }, { name: 'DBRH', hours: 5, days: 1 },
-            { name: 'VDBJ', hours: 5, days: 1 }, { name: 'HUNL', hours: 4, days: 1 },
-            { name: 'VROH', hours: 4, days: 1 }, { name: 'LOCI', hours: 3, days: 1 },
-            { name: 'VTEP', hours: 3, days: 1 }, { name: 'ROEJ', hours: 1, days: 1 }
-          ],
-          grades: [
-            { name: '3e jaar', hours: 8 }, { name: '6e jaar', hours: 8 }, { name: '2e jaar', hours: 6 },
-            { name: '1e jaar', hours: 5 }, { name: '5e jaar', hours: 3 }
-          ]
-        }
-      }
-    };
-    DEMO_DATA.periods.week = DEMO_DATA.periods.day;
-    DEMO_DATA.periods.month = DEMO_DATA.periods.day;
-    DEMO_DATA.periods.year = DEMO_DATA.periods.day;
 
     let appData = null;
     let currentPeriod = 'day';
@@ -222,34 +222,60 @@
 
     const medal = i => i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
 
+    function esc(str) {
+      return String(str ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&', '<': '<', '>': '>', '"': '"', "'": '''
+      }[c]));
+    }
+
+    function formatDate(dateStr) {
+      if (!dateStr) return '';
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr));
+      if (!m) return String(dateStr);
+      const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      return d.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    function roomClass(name) {
+      const s = String(name || '').toLowerCase();
+      if (s.includes('refter')) return 'refter';
+      if (s.includes('olc')) return 'olc';
+      if (s.includes('klas')) return 'klas';
+      return 'other';
+    }
+
     function render() {
       if (!appData || !appData.periods) return;
-      const p = appData.periods[currentPeriod] || { classes: [], teachers: [], grades: [], totalStudieHours: 0, totalDaysLogged: 0 };
+      const p = appData.periods[currentPeriod] || {
+        classes: [], teachers: [], grades: [], totalStudieHours: 0, totalDaysLogged: 0
+      };
       const q = searchQuery.trim().toLowerCase();
 
       document.getElementById('periodLabel').textContent = `Periode: ${appData.labels?.[currentPeriod] || currentPeriod}`;
 
-      const topC = p.classes[0];
+      const topC = p.classes?.[0];
       document.getElementById('topClass').textContent = topC ? topC.name : '—';
       document.getElementById('topClassSub').textContent = topC ? `${topC.hours} lesuren studie` : 'Geen data';
 
-      const topT = p.teachers[0];
+      const topT = p.teachers?.[0];
       document.getElementById('topTeacher').textContent = topT ? topT.name : '—';
       document.getElementById('topTeacherSub').textContent = topT ? `${topT.hours} lesuren (${topT.days} d)` : 'Geen data';
 
       document.getElementById('totalHours').textContent = p.totalStudieHours ?? 0;
       document.getElementById('totalDaysSub').textContent = `${p.totalDaysLogged || 0} schooldag(en) gelogd`;
 
-      const topG = p.grades[0];
+      const topG = p.grades?.[0];
       document.getElementById('topGrade').textContent = topG ? topG.name : '—';
       document.getElementById('topGradeSub').textContent = topG ? `${topG.hours} lesuren totaal` : '';
 
-      renderList('classList', p.classes, q, false);
-      renderList('teacherList', p.teachers, q, true);
+      renderList('classList', p.classes || [], q, false);
+      renderList('teacherList', p.teachers || [], q, true);
+      renderRecordDays(p.recordDays, q);
+      renderRooms(p.rooms);
 
       const gradeEl = document.getElementById('gradeList');
-      gradeEl.innerHTML = p.grades.length
-        ? p.grades.map(g => `<div class="grade-chip">${g.name}<strong>${g.hours} u</strong></div>`).join('')
+      gradeEl.innerHTML = (p.grades || []).length
+        ? p.grades.map(g => `<div class="grade-chip">${esc(g.name)}<strong>${g.hours} u</strong></div>`).join('')
         : '<div class="empty">Geen gegevens</div>';
 
       if (appData.updatedAt) {
@@ -275,7 +301,7 @@
           <div class="rank r${item.rank + 1}">${medal(item.rank)}</div>
           <div class="info">
             <div class="name-line">
-              <span class="name">${item.name}</span>
+              <span class="name">${esc(item.name)}</span>
               ${isTeacher ? `<span class="meta">${item.days} dag${item.days === 1 ? '' : 'en'}</span>` : ''}
             </div>
             <div class="bar-bg">
@@ -285,6 +311,87 @@
           <div class="score">${item.hours} u</div>
         </div>
       `).join('');
+    }
+
+    function renderRecordDays(items, q) {
+      const el = document.getElementById('recordDayList');
+      if (!Array.isArray(items)) {
+        el.innerHTML = '<div class="empty">Voeg <code>recordDays</code> toe aan je Apps Script om recorddagen te laden.</div>';
+        return;
+      }
+      const max = items[0]?.hours || 1;
+      const filtered = items
+        .map((item, idx) => ({ ...item, rank: idx, dateLabel: formatDate(item.date) }))
+        .filter(item =>
+          !q ||
+          item.name.toLowerCase().includes(q) ||
+          String(item.date || '').toLowerCase().includes(q) ||
+          item.dateLabel.toLowerCase().includes(q)
+        );
+
+      if (!filtered.length) {
+        el.innerHTML = '<div class="empty">Geen resultaten gevonden.</div>';
+        return;
+      }
+
+      el.innerHTML = filtered.slice(0, 10).map(item => `
+        <div class="row">
+          <div class="rank r${item.rank + 1}">${medal(item.rank)}</div>
+          <div class="info">
+            <div class="name-line">
+              <span class="name">${esc(item.name)}</span>
+              <span class="meta">${esc(item.dateLabel)}</span>
+            </div>
+            <div class="bar-bg">
+              <div class="bar-fill record" style="width:${Math.round((item.hours / max) * 100)}%"></div>
+            </div>
+          </div>
+          <div class="score">${item.hours} u</div>
+        </div>
+      `).join('');
+    }
+
+    function renderRooms(items) {
+      const stackedEl = document.getElementById('roomStacked');
+      const listEl = document.getElementById('roomList');
+
+      if (!Array.isArray(items)) {
+        stackedEl.innerHTML = '';
+        listEl.innerHTML = '<div class="empty">Voeg <code>rooms</code> toe aan je Apps Script om de lokaalverdeling te laden.</div>';
+        return;
+      }
+
+      const total = items.reduce((sum, r) => sum + (Number(r.hours) || 0), 0);
+      if (!items.length || total === 0) {
+        stackedEl.innerHTML = '';
+        listEl.innerHTML = '<div class="empty">Geen lokaalgegevens voor deze periode.</div>';
+        return;
+      }
+
+      stackedEl.innerHTML = items.map(r => {
+        const pct = (r.hours / total) * 100;
+        return `<div class="stacked-seg ${roomClass(r.name)}" style="width:${pct}%" title="${esc(r.name)}: ${r.hours} u (${Math.round(pct)}%)"></div>`;
+      }).join('');
+
+      listEl.innerHTML = items.map(r => {
+        const pct = Math.round((r.hours / total) * 100);
+        const cls = roomClass(r.name);
+        return `
+          <div class="row room-row">
+            <span class="dot ${cls}"></span>
+            <div class="info">
+              <div class="name-line">
+                <span class="name">${esc(r.name)}</span>
+                <span class="meta">${pct}%</span>
+              </div>
+              <div class="bar-bg">
+                <div class="bar-fill ${cls}" style="width:${pct}%"></div>
+              </div>
+            </div>
+            <div class="score">${r.hours} u</div>
+          </div>
+        `;
+      }).join('');
     }
 
     document.querySelectorAll('.tab').forEach(btn => {
@@ -302,14 +409,6 @@
     });
 
     async function loadData() {
-      if (API_URL.includes('PASTE_YOUR_APPS_SCRIPT')) {
-        document.getElementById('demoBanner').style.display = 'block';
-        appData = DEMO_DATA;
-        render();
-        return;
-      }
-
-      // Show cached copy immediately while fresh data fetches
       const cached = localStorage.getItem('hhc_stats_cache');
       if (cached) {
         try { appData = JSON.parse(cached); render(); } catch {}
@@ -317,13 +416,14 @@
 
       try {
         const res = await fetch(API_URL);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         appData = await res.json();
         localStorage.setItem('hhc_stats_cache', JSON.stringify(appData));
         render();
       } catch (err) {
         console.error(err);
         if (!appData) {
-          document.getElementById('periodLabel').textContent = 'Kon live data niet laden. Controleer je Apps Script URL.';
+          document.getElementById('periodLabel').textContent = 'Kon live data niet laden. Controleer je Apps Script /exec URL.';
         }
       }
     }
