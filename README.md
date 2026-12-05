@@ -1,7 +1,7 @@
 # HHC Studie Stats
 
 [![Open Live Website](https://img.shields.io/badge/Open_Live_Website-38bdf8?style=for-the-badge&logo=githubpages&logoColor=0b1020)](https://mastkasin.github.io/studie)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](https://www.gnu.org/licenses/gpl-3.0)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)]((https://github.com/Mastkasin/studie/blob/main/LICENSE))
 
 Live study hour and teacher absence leaderboard for **Heilig Hartcollege**, powered by GitHub Pages and Google Apps Script.
 
