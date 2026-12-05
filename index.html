@@ -144,7 +144,7 @@
     <header>
       <div class="brand">
         <h1>HHC Studie Stats</h1>
-        <p>Heilig Hartcollege • Live Studie & Afwezigheden Leaderboard</p>
+        <p>Heilig Hartcollege • Live Studie &amp; Afwezigheden Leaderboard</p>
       </div>
       <div class="tabs" role="tablist">
         <button class="tab active" data-period="day">Dag</button>
@@ -223,9 +223,12 @@
     const medal = i => i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
 
     function esc(str) {
-      return String(str ?? '').replace(/[&<>"']/g, c => ({
-        '&': '&', '<': '<', '>': '>', '"': '"', "'": '''
-      }[c]));
+      return String(str ?? '')
+        .replace(/&/g, '\u0026amp;')
+        .replace(/</g, '\u0026lt;')
+        .replace(/>/g, '\u0026gt;')
+        .replace(/"/g, '\u0026quot;')
+        .replace(/'/g, '\u0026#39;');
     }
 
     function formatDate(dateStr) {
@@ -409,21 +412,41 @@
     });
 
     async function loadData() {
+      const labelEl = document.getElementById('periodLabel');
       const cached = localStorage.getItem('hhc_stats_cache');
       if (cached) {
-        try { appData = JSON.parse(cached); render(); } catch {}
+        try {
+          const parsed = JSON.parse(cached);
+          if (parsed && parsed.periods) {
+            appData = parsed;
+            render();
+          } else {
+            localStorage.removeItem('hhc_stats_cache');
+          }
+        } catch {
+          localStorage.removeItem('hhc_stats_cache');
+        }
       }
 
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
+
       try {
-        const res = await fetch(API_URL);
+        const res = await fetch(API_URL, { signal: controller.signal });
+        clearTimeout(timeoutId);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        appData = await res.json();
+        const data = await res.json();
+        if (!data || !data.periods) throw new Error('Ongeldige data ontvangen');
+        appData = data;
         localStorage.setItem('hhc_stats_cache', JSON.stringify(appData));
         render();
       } catch (err) {
+        clearTimeout(timeoutId);
         console.error(err);
         if (!appData) {
-          document.getElementById('periodLabel').textContent = 'Kon live data niet laden. Controleer je Apps Script /exec URL.';
+          labelEl.textContent = err.name === 'AbortError'
+            ? 'Time-out: Google Apps Script reageert niet (controleer rechten/login).'
+            : `Kon live data niet laden (${err.message}).`;
         }
       }
     }
