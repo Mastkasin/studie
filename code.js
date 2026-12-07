@@ -2,7 +2,7 @@
 const TIMEZONE = 'Europe/Brussels';
 const LOG_SHEET_NAME = 'Log';
 const EXCLUDE_REPLACEMENT_LESSONS = true; // Zet op false om "LES Nederlands" enz. mee te tellen als studie
-const CACHE_KEY = 'hhc_studie_stats_v3';
+const CACHE_KEY = 'hhc_studie_stats_v4';
 
 const DUTCH_MONTHS = {
   JANUARI: 1, FEBRUARI: 2, MAART: 3, APRIL: 4, MEI: 5, JUNI: 6,
@@ -19,9 +19,120 @@ function getSourceFileId_() {
   return id;
 }
 
+function getHistoricalFolderId_() {
+  const id = PropertiesService
+    .getScriptProperties()
+    .getProperty('HISTORICAL_FOLDER_ID');
+  if (!id) {
+    throw new Error('HISTORICAL_FOLDER_ID is missing from Script Properties.');
+  }
+  return id;
+}
+
 // ==================== 1. DAILY SYNC ====================
 function syncDailyExcel() {
-  const target = resolveShortcut_(getSourceFileId_());
+  const parsed = parseDriveFile_(getSourceFileId_(), '');
+
+  if (!parsed.foundHeader) {
+    Logger.log('Bestand is nog niet ingevuld (geen Klas / LKR tabel gevonden) — overgeslagen.');
+    return;
+  }
+
+  if (parsed.records.length === 0) {
+    Logger.log('Geen leswijzigingen ingevuld voor ' + parsed.dateIso + ' — overgeslagen.');
+    return;
+  }
+
+  upsertLogRows_(parsed.dateIso, parsed.records);
+  clearCacheForDate_(parsed.dateIso);
+  Logger.log(`Synced ${parsed.records.length} rows for ${parsed.dateIso}`);
+}
+
+// ==================== 1B. SAFE HISTORICAL IMPORT ====================
+/**
+ * Importeert alle oude .xlsx of Google Sheets bestanden uit de map
+ * die ingesteld staat bij Script Property HISTORICAL_FOLDER_ID.
+ * Veilig om meerdere keren uit te voeren: bestaande dagen worden netjes bijgewerkt,
+ * andere dagen blijven onaangeroerd.
+ */
+function importHistoricalFiles() {
+  const folderId = getHistoricalFolderId_();
+  const files = listFilesInFolder_(folderId);
+
+  if (files.length === 0) {
+    Logger.log('Geen bestanden gevonden in de historiek-map.');
+    return;
+  }
+
+  let importedCount = 0;
+  let skippedCount = 0;
+  const importedDates = [];
+
+  for (const file of files) {
+    const isSpreadsheetOrShortcut =
+      file.mimeType === MimeType.GOOGLE_SHEETS ||
+      file.mimeType === 'application/vnd.google-apps.shortcut' ||
+      file.mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+      file.mimeType === 'application/vnd.ms-excel' ||
+      /\.xlsx?$/i.test(file.name || '');
+
+    if (!isSpreadsheetOrShortcut) {
+      Logger.log(`Overgeslagen (geen Excel/Sheet): ${file.name}`);
+      skippedCount++;
+      continue;
+    }
+
+    try {
+      const parsed = parseDriveFile_(file.id, file.name);
+      if (!parsed.foundHeader || parsed.records.length === 0) {
+        Logger.log(`Overgeslagen (leeg of geen Klas/LKR tabel): ${file.name}`);
+        skippedCount++;
+        continue;
+      }
+
+      upsertLogRows_(parsed.dateIso, parsed.records);
+      importedDates.push(parsed.dateIso);
+      importedCount++;
+      Logger.log(`Geïmporteerd: "${file.name}" -> ${parsed.dateIso} (${parsed.records.length} rijen)`);
+    } catch (err) {
+      Logger.log(`Fout bij "${file.name}": ${err.message}`);
+      skippedCount++;
+    }
+  }
+
+  const cache = CacheService.getScriptCache();
+  cache.remove(CACHE_KEY);
+  for (const d of importedDates) {
+    cache.remove(`${CACHE_KEY}_date_${d}`);
+  }
+
+  Logger.log(`Historiek import voltooid: ${importedCount} bestand(en) geïmporteerd, ${skippedCount} overgeslagen.`);
+}
+
+function listFilesInFolder_(folderId) {
+  const allFiles = [];
+  let pageToken = null;
+
+  do {
+    const res = Drive.Files.list({
+      q: `'${folderId}' in parents and trashed = false`,
+      fields: 'nextPageToken, files(id, name, mimeType, shortcutDetails)',
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
+      pageSize: 100,
+      pageToken: pageToken || undefined
+    });
+    if (res.files && res.files.length) {
+      allFiles.push(...res.files);
+    }
+    pageToken = res.nextPageToken;
+  } while (pageToken);
+
+  return allFiles;
+}
+
+function parseDriveFile_(fileId, fallbackFileName) {
+  const target = resolveShortcut_(fileId);
   let tempId = null;
 
   try {
@@ -39,29 +150,16 @@ function syncDailyExcel() {
       ssToRead = SpreadsheetApp.openById(tempId);
     }
 
-    let parsed = { foundHeader: false, dateIso: null, records: [] };
+    const fileNameForFallback = fallbackFileName || target.name || '';
     for (const sheet of ssToRead.getSheets()) {
       const rows = sheet.getDataRange().getDisplayValues();
-      const attempt = parseHhcSheet_(rows);
+      const attempt = parseHhcSheet_(rows, fileNameForFallback);
       if (attempt.foundHeader) {
-        parsed = attempt;
-        break;
+        return attempt;
       }
     }
 
-    if (!parsed.foundHeader) {
-      Logger.log('Bestand is nog niet ingevuld (geen Klas / LKR tabel gevonden) — overgeslagen.');
-      return;
-    }
-
-    if (parsed.records.length === 0) {
-      Logger.log('Geen leswijzigingen ingevuld voor ' + parsed.dateIso + ' — overgeslagen.');
-      return;
-    }
-
-    upsertLogRows_(parsed.dateIso, parsed.records);
-    CacheService.getScriptCache().remove(CACHE_KEY);
-    Logger.log(`Synced ${parsed.records.length} rows for ${parsed.dateIso}`);
+    return { foundHeader: false, dateIso: null, records: [] };
   } finally {
     if (tempId) {
       DriveApp.getFileById(tempId).setTrashed(true);
@@ -77,13 +175,14 @@ function resolveShortcut_(fileId) {
   if (meta.mimeType === 'application/vnd.google-apps.shortcut' && meta.shortcutDetails) {
     return {
       id: meta.shortcutDetails.targetId,
+      name: meta.name,
       mimeType: meta.shortcutDetails.targetMimeType
     };
   }
-  return { id: meta.id, mimeType: meta.mimeType };
+  return { id: meta.id, name: meta.name, mimeType: meta.mimeType };
 }
 
-function parseHhcSheet_(rows) {
+function parseHhcSheet_(rows, fallbackFileName) {
   let rawDateText = '';
   let headerIdx = -1;
 
@@ -109,7 +208,7 @@ function parseHhcSheet_(rows) {
     return { foundHeader: false, dateIso: null, records: [] };
   }
 
-  const dateIso = parseDutchDate_(rawDateText);
+  const dateIso = parseDutchDate_(rawDateText, fallbackFileName);
   const records = [];
   let currentHour = '';
 
@@ -148,19 +247,40 @@ function parseHhcSheet_(rows) {
   return { foundHeader: true, dateIso, records };
 }
 
-function parseDutchDate_(text) {
+function parseDutchDate_(text, fallbackText) {
   const now = new Date();
   const todayIso = Utilities.formatDate(now, TIMEZONE, 'yyyy-MM-dd');
-  const match = text.toUpperCase().match(/(\d{1,2})\s+([A-Z]+)/);
+  const currentYear = parseInt(Utilities.formatDate(now, TIMEZONE, 'yyyy'), 10);
+  const currentMonth = parseInt(Utilities.formatDate(now, TIMEZONE, 'M'), 10);
+
+  const primary = String(text || '').toUpperCase();
+  const fallback = String(fallbackText || '').toUpperCase();
+
+  let match = primary.match(/(\d{1,2})\s+([A-Z]+)(?:\s+(20\d{2}))?/);
+  if (!match || !DUTCH_MONTHS[match[2]]) {
+    match = fallback.match(/(\d{1,2})\s+([A-Z]+)(?:\s+(20\d{2}))?/);
+  }
   if (!match || !DUTCH_MONTHS[match[2]]) return todayIso;
 
   const day = parseInt(match[1], 10);
   const month = DUTCH_MONTHS[match[2]];
-  let year = parseInt(Utilities.formatDate(now, TIMEZONE, 'yyyy'), 10);
-  const currentMonth = parseInt(Utilities.formatDate(now, TIMEZONE, 'M'), 10);
+  let year;
 
-  if (month === 12 && currentMonth === 1) year -= 1;
-  if (month === 1 && currentMonth === 12) year += 1;
+  if (match[3]) {
+    year = parseInt(match[3], 10);
+  } else {
+    const fallbackYearMatch = fallback.match(/\b(20\d{2})\b/);
+    if (fallbackYearMatch) {
+      year = parseInt(fallbackYearMatch[1], 10);
+    } else {
+      year = currentYear;
+      if (month === 1 && currentMonth === 12) {
+        year += 1;
+      } else if (month > currentMonth + 1) {
+        year -= 1;
+      }
+    }
+  }
 
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
@@ -196,19 +316,36 @@ function getOrCreateLogSheet_() {
 function upsertLogRows_(dateIso, newRows) {
   const sh = getOrCreateLogSheet_();
   const lastRow = sh.getLastRow();
+  let kept = [];
 
   if (lastRow > 1) {
     const existing = sh.getRange(2, 1, lastRow - 1, 9).getValues();
-    const kept = existing.filter(r => normalizeDateCell_(r[0]) !== dateIso);
+    kept = existing
+      .filter(r => {
+        const d = normalizeDateCell_(r[0]);
+        return d && d !== dateIso;
+      })
+      .map(r => [normalizeDateCell_(r[0]), ...r.slice(1)]);
     sh.getRange(2, 1, lastRow - 1, 9).clearContent();
-    if (kept.length > 0) {
-      const normalizedKept = kept.map(r => [normalizeDateCell_(r[0]), ...r.slice(1)]);
-      sh.getRange(2, 1, normalizedKept.length, 9).setValues(normalizedKept);
-    }
   }
 
-  const startRow = sh.getLastRow() + 1;
-  sh.getRange(startRow, 1, newRows.length, 9).setValues(newRows);
+  const combined = kept.concat(newRows).sort((a, b) => {
+    const dateCmp = String(a[0]).localeCompare(String(b[0]));
+    if (dateCmp !== 0) return dateCmp;
+    return (parseInt(a[1], 10) || 0) - (parseInt(b[1], 10) || 0);
+  });
+
+  if (combined.length > 0) {
+    sh.getRange(2, 1, combined.length, 9).setValues(combined);
+  }
+}
+
+function clearCacheForDate_(dateIso) {
+  const cache = CacheService.getScriptCache();
+  cache.remove(CACHE_KEY);
+  if (dateIso) {
+    cache.remove(`${CACHE_KEY}_date_${dateIso}`);
+  }
 }
 
 function normalizeDateCell_(val) {
@@ -219,17 +356,21 @@ function normalizeDateCell_(val) {
 }
 
 // ==================== 2. JSON API FOR GITHUB PAGES ====================
-function doGet() {
+function doGet(e) {
+  const rawDate = e && e.parameter && e.parameter.date ? String(e.parameter.date).trim() : '';
+  const requestedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : '';
+  const cacheKey = requestedDate ? `${CACHE_KEY}_date_${requestedDate}` : CACHE_KEY;
+
   const cache = CacheService.getScriptCache();
-  const cached = cache.get(CACHE_KEY);
+  const cached = cache.get(cacheKey);
   if (cached) {
     return ContentService.createTextOutput(cached).setMimeType(ContentService.MimeType.JSON);
   }
 
-  const payload = buildStatsPayload_();
+  const payload = buildStatsPayload_(requestedDate);
   const json = JSON.stringify(payload);
   try {
-    cache.put(CACHE_KEY, json, 300); // Cache voor 5 minuten
+    cache.put(cacheKey, json, 300); // Cache voor 5 minuten
   } catch (err) {
     Logger.log('Cache overgeslagen (payload te groot): ' + err);
   }
@@ -237,13 +378,21 @@ function doGet() {
   return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
 }
 
-function buildStatsPayload_() {
+function buildStatsPayload_(requestedDate) {
   const sh = getOrCreateLogSheet_();
   const lastRow = sh.getLastRow();
   const nowIso = Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd');
 
   if (lastRow <= 1) {
-    return { updatedAt: new Date().toISOString(), latestDate: nowIso, periods: {} };
+    return {
+      updatedAt: new Date().toISOString(),
+      latestDate: nowIso,
+      selectedDate: requestedDate || nowIso,
+      hasDataForSelectedDate: false,
+      availableDates: [],
+      labels: {},
+      periods: {}
+    };
   }
 
   const data = sh.getRange(2, 1, lastRow - 1, 9).getValues().map(r => ({
@@ -257,22 +406,27 @@ function buildStatsPayload_() {
 
   const uniqueDates = [...new Set(data.map(d => d.date))].sort();
   const latestDate = uniqueDates[uniqueDates.length - 1] || nowIso;
+  const selectedDate = requestedDate || latestDate;
+  const hasDataForSelectedDate = uniqueDates.includes(selectedDate);
 
-  const targetWeek = getMondayKey_(latestDate);
-  const targetMonth = latestDate.slice(0, 7);
-  const targetSchoolYear = getSchoolYear_(latestDate);
+  const targetWeek = getMondayKey_(selectedDate);
+  const targetMonth = selectedDate.slice(0, 7);
+  const targetSchoolYear = getSchoolYear_(selectedDate);
 
   return {
     updatedAt: new Date().toISOString(),
     latestDate,
+    selectedDate,
+    hasDataForSelectedDate,
+    availableDates: uniqueDates.slice().reverse(), // nieuwste bovenaan
     labels: {
-      day: latestDate,
+      day: selectedDate,
       week: `Week van ${targetWeek}`,
       month: targetMonth,
       year: `Schooljaar ${targetSchoolYear}`
     },
     periods: {
-      day: aggregate_(data.filter(r => r.date === latestDate)),
+      day: aggregate_(data.filter(r => r.date === selectedDate)),
       week: aggregate_(data.filter(r => getMondayKey_(r.date) === targetWeek)),
       month: aggregate_(data.filter(r => r.date.slice(0, 7) === targetMonth)),
       year: aggregate_(data.filter(r => getSchoolYear_(r.date) === targetSchoolYear))

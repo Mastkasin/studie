@@ -25,6 +25,11 @@
       }
     };
   </script>
+  <style>
+    input[type="date"] {
+      color-scheme: dark;
+    }
+  </style>
 </head>
 <body class="min-h-screen bg-[#0b1020] bg-[radial-gradient(circle_at_top,#172554_0%,#0b1020_55%)] text-slate-100 font-sans antialiased selection:bg-sky-400/30">
   <div class="mx-auto max-w-5xl px-4 pt-6 pb-16 sm:px-6">
@@ -57,15 +62,90 @@
       </div>
     </header>
 
-    <!-- Statusbalk en zoekveld -->
-    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <span id="periodLabel" class="text-base font-semibold text-slate-200">Laden...</span>
-      <input
-        id="searchInput"
-        type="search"
-        placeholder="Zoek klas, leerkracht of lokaal (bv. A205)..."
-        class="w-full rounded-xl border border-white/10 bg-[#131b31] px-4 py-2.5 text-sm text-slate-100 placeholder-slate-400 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-400/30 sm:w-80"
-      />
+    <!-- Statusbalk: periodelabel, datum zoeken en zoekveld -->
+    <div class="mb-5 flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="periodLabel" class="text-base font-semibold text-slate-200">Laden...</span>
+          <span id="archiveBadge" class="hidden rounded-full border border-amber-400/30 bg-amber-400/15 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
+            Archief
+          </span>
+          <span id="dateLoadingBadge" class="hidden rounded-full border border-sky-400/30 bg-sky-400/15 px-2.5 py-0.5 text-xs font-semibold text-sky-300">
+            Datum laden...
+          </span>
+          <button
+            id="resetDateBtn"
+            type="button"
+            class="hidden rounded-lg border border-sky-400/30 bg-sky-400/10 px-2.5 py-1 text-xs font-semibold text-sky-300 transition hover:bg-sky-400/20"
+          >
+            &larr; Terug naar nieuwste dag
+          </button>
+        </div>
+      </div>
+
+      <!-- Datum zoeken + Tekst zoeken -->
+      <div class="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
+        <!-- Datum zoeken controls -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex items-center rounded-xl border border-white/10 bg-[#131b31] p-1">
+            <button
+              id="prevDateBtn"
+              type="button"
+              title="Vorige gelogde dag"
+              aria-label="Vorige gelogde dag"
+              class="rounded-lg px-2.5 py-1.5 text-sm font-bold text-slate-300 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+              disabled
+            >
+              &lsaquo;
+            </button>
+            <input
+              id="datePicker"
+              type="date"
+              aria-label="Zoek op datum"
+              title="Kies een datum om die dag te bekijken"
+              class="bg-transparent px-2 py-1 text-sm font-medium text-slate-100 outline-none"
+            />
+            <button
+              id="nextDateBtn"
+              type="button"
+              title="Volgende gelogde dag"
+              aria-label="Volgende gelogde dag"
+              class="rounded-lg px-2.5 py-1.5 text-sm font-bold text-slate-300 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+              disabled
+            >
+              &rsaquo;
+            </button>
+          </div>
+
+          <select
+            id="loggedDatesSelect"
+            aria-label="Kies een gelogde schooldag"
+            class="rounded-xl border border-white/10 bg-[#131b31] px-3 py-2 text-sm text-slate-200 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-400/30"
+          >
+            <option value="">Gelogde dagen laden...</option>
+          </select>
+        </div>
+
+        <!-- Tekst zoeken -->
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="Zoek klas, leerkracht of lokaal (bv. A205)..."
+          class="w-full rounded-xl border border-white/10 bg-[#131b31] px-4 py-2 text-sm text-slate-100 placeholder-slate-400 outline-none transition focus:border-sky-400 focus:ring-2 focus:ring-sky-400/30 md:w-80"
+        />
+      </div>
+    </div>
+
+    <!-- Melding als er voor een gekozen kalenderdatum geen gegevens bestaan -->
+    <div id="noDataBanner" class="mb-5 hidden flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-200">
+      <span id="noDataText">Geen gegevens gelogd voor deze datum.</span>
+      <button
+        id="noDataResetBtn"
+        type="button"
+        class="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
+      >
+        Naar nieuwste gelogde dag
+      </button>
     </div>
 
     <!-- Hoogtepunten (KPI-kaarten) -->
@@ -118,7 +198,10 @@
     <!-- Rij 2: Recorddagen & Studielokalen -->
     <section id="row2Grid" class="mb-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
       <div id="recordDayPanel" class="rounded-2xl border border-white/10 bg-[#131b31] p-5 shadow-lg shadow-black/20">
-        <h2 class="mb-4 text-lg font-bold text-slate-100">&#128293; Meeste Studie op &eacute;&eacute;n Dag</h2>
+        <div class="mb-4 flex items-center justify-between gap-2">
+          <h2 class="text-lg font-bold text-slate-100">&#128293; Meeste Studie op &eacute;&eacute;n Dag</h2>
+          <span class="text-xs text-slate-400">Klik op een datum om die dag te openen</span>
+        </div>
         <div id="recordDayList" class="flex flex-col gap-2.5">
           <div class="py-6 text-center text-sm text-slate-400">Gegevens laden...</div>
         </div>
@@ -164,11 +247,15 @@
   <script>
     // Permanente Google Apps Script Web App URL
     const API_URL = 'https://script.google.com/macros/s/AKfycbzmHTHYS3s1K23gO5e8UHgMLpKCNdDX89tDXiP8wbHgAK8KVl4b_pq0wM9w2-8UYRpQjA/exec';
+    const LOCAL_CACHE_KEY = 'hhc_stats_cache_v4';
 
     let appData = null;
     let currentPeriod = 'day';
     let roomViewMode = 'perClass'; // 'perClass' of 'allRooms'
     let searchQuery = '';
+    let selectedDate = ''; // '' betekent nieuwste gelogde dag
+    let availableDates = []; // nieuwste eerst
+    const memoryCacheByDate = {};
 
     // Medaille of rangnummer
     function getMedal(index) {
@@ -185,7 +272,7 @@
       return 'text-slate-400';
     }
 
-    // Veilige HTML-escaping zonder breekbare aanhalingstekens
+    // Veilige HTML-escaping
     function esc(str) {
       return String(str == null ? '' : str)
         .replace(/&/g, '\u0026amp;')
@@ -204,13 +291,11 @@
       return d.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short', year: 'numeric' });
     }
 
-    // Eerste letter omzetten naar een hoofdletter
     function capitalize(str) {
       if (!str) return '';
       return str.charAt(0).toUpperCase() + str.slice(1);
     }
 
-    // ISO-datum (YYYY-MM-DD) veilig omzetten naar lokale Date
     function parseIsoDate(iso) {
       const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
       if (!m) return null;
@@ -218,11 +303,11 @@
     }
 
     // Natuurlijk periodelabel opbouwen (zonder "Periode:")
-    function formatPeriodLabel(period, rawLabel, latestDate) {
+    function formatPeriodLabel(period, rawLabel, fallbackDate) {
       const text = String(rawLabel || '').trim();
 
       if (period === 'day') {
-        const d = parseIsoDate(text) || parseIsoDate(latestDate);
+        const d = parseIsoDate(text) || parseIsoDate(fallbackDate);
         if (d) {
           return capitalize(d.toLocaleDateString('nl-BE', {
             weekday: 'long',
@@ -238,7 +323,6 @@
         const isoMatch = text.match(/(\d{4}-\d{2}-\d{2})/);
         const start = isoMatch ? parseIsoDate(isoMatch[1]) : null;
         if (start) {
-          // Schoolweek: maandag t/m vrijdag (+4 dagen)
           const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 4);
           const startDay = start.getDate();
           const endDay = end.getDate();
@@ -272,53 +356,26 @@
       return text;
     }
 
-    // Kleurstijl per type studielokaal (Refter, OLC, Studio, Naar huis, of klaslokaal zoals A205)
     function getRoomStyle(roomName) {
       const s = String(roomName || '').toLowerCase();
       if (s.includes('refter')) {
-        return {
-          bar: 'bg-emerald-400',
-          dot: 'bg-emerald-400',
-          pill: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
-        };
+        return { bar: 'bg-emerald-400', dot: 'bg-emerald-400', pill: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' };
       }
       if (s.includes('olc')) {
-        return {
-          bar: 'bg-violet-400',
-          dot: 'bg-violet-400',
-          pill: 'bg-violet-500/15 text-violet-300 border-violet-400/30'
-        };
+        return { bar: 'bg-violet-400', dot: 'bg-violet-400', pill: 'bg-violet-500/15 text-violet-300 border-violet-400/30' };
       }
       if (s.includes('studio')) {
-        return {
-          bar: 'bg-amber-400',
-          dot: 'bg-amber-400',
-          pill: 'bg-amber-500/15 text-amber-300 border-amber-400/30'
-        };
+        return { bar: 'bg-amber-400', dot: 'bg-amber-400', pill: 'bg-amber-500/15 text-amber-300 border-amber-400/30' };
       }
       if (s.includes('huis')) {
-        return {
-          bar: 'bg-rose-400',
-          dot: 'bg-rose-400',
-          pill: 'bg-rose-500/15 text-rose-300 border-rose-400/30'
-        };
+        return { bar: 'bg-rose-400', dot: 'bg-rose-400', pill: 'bg-rose-500/15 text-rose-300 border-rose-400/30' };
       }
-      // Specifiek lokaal zoals A205, E002, C301
       if (/^[a-z]\d{3}/i.test(s) || s.includes('klas')) {
-        return {
-          bar: 'bg-sky-400',
-          dot: 'bg-sky-400',
-          pill: 'bg-sky-500/15 text-sky-300 border-sky-400/30'
-        };
+        return { bar: 'bg-sky-400', dot: 'bg-sky-400', pill: 'bg-sky-500/15 text-sky-300 border-sky-400/30' };
       }
-      return {
-        bar: 'bg-slate-400',
-        dot: 'bg-slate-400',
-        pill: 'bg-slate-500/20 text-slate-300 border-slate-400/30'
-      };
+      return { bar: 'bg-slate-400', dot: 'bg-slate-400', pill: 'bg-slate-500/20 text-slate-300 border-slate-400/30' };
     }
 
-    // Zet een zoekterm in het zoekveld (bij klikken op een klas of lokaal-badge)
     function toggleSearchFilter(value) {
       const input = document.getElementById('searchInput');
       if (searchQuery.trim().toLowerCase() === String(value).toLowerCase()) {
@@ -330,6 +387,88 @@
       render();
     }
 
+    function setActivePeriodTab(period) {
+      currentPeriod = period;
+      document.querySelectorAll('.period-tab').forEach(function (b) {
+        if (b.dataset.period === period) {
+          b.className = 'period-tab flex-1 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-400 px-3.5 py-2 text-sm font-semibold text-slate-950 transition sm:flex-none';
+        } else {
+          b.className = 'period-tab flex-1 rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-400 transition hover:text-slate-100 sm:flex-none';
+        }
+      });
+    }
+
+    function updateUrlDateParam(dateIso, latestDate) {
+      try {
+        const url = new URL(window.location.href);
+        if (dateIso && dateIso !== latestDate) {
+          url.searchParams.set('date', dateIso);
+        } else {
+          url.searchParams.delete('date');
+        }
+        window.history.replaceState({}, '', url.toString());
+      } catch (e) {}
+    }
+
+    function updateDateControls() {
+      const datePicker = document.getElementById('datePicker');
+      const selectEl = document.getElementById('loggedDatesSelect');
+      const prevBtn = document.getElementById('prevDateBtn');
+      const nextBtn = document.getElementById('nextDateBtn');
+      const archiveBadge = document.getElementById('archiveBadge');
+      const resetBtn = document.getElementById('resetDateBtn');
+
+      if (!appData) return;
+
+      const activeDate = appData.selectedDate || appData.latestDate || '';
+      const latestDate = appData.latestDate || '';
+      const isHistorical = Boolean(activeDate && latestDate && activeDate !== latestDate);
+
+      if (activeDate) {
+        datePicker.value = activeDate;
+      }
+
+      if (Array.isArray(appData.availableDates) && appData.availableDates.length) {
+        availableDates = appData.availableDates;
+        datePicker.min = availableDates[availableDates.length - 1];
+        datePicker.max = availableDates[0];
+
+        const hasActiveInList = availableDates.includes(activeDate);
+        let optionsHtml = '';
+        if (!hasActiveInList && activeDate) {
+          optionsHtml += '<option value="' + esc(activeDate) + '" selected>' + esc(formatDate(activeDate)) + ' (geen data)</option>';
+        }
+        optionsHtml += availableDates.map(function (d, idx) {
+          const suffix = idx === 0 ? ' (nieuwste)' : '';
+          const sel = d === activeDate ? ' selected' : '';
+          return '<option value="' + esc(d) + '"' + sel + '>' + esc(formatDate(d) + suffix) + '</option>';
+        }).join('');
+        selectEl.innerHTML = optionsHtml;
+
+        // Navigatiepijltjes: availableDates is nieuwste eerst (index 0 = nieuwste)
+        const currentIdx = availableDates.indexOf(activeDate);
+        if (currentIdx === -1) {
+          prevBtn.disabled = false;
+          nextBtn.disabled = false;
+        } else {
+          prevBtn.disabled = currentIdx >= availableDates.length - 1;
+          nextBtn.disabled = currentIdx <= 0;
+        }
+      } else {
+        selectEl.innerHTML = '<option value="">Geen gelogde dagen</option>';
+        prevBtn.disabled = true;
+        nextBtn.disabled = true;
+      }
+
+      if (isHistorical) {
+        archiveBadge.classList.remove('hidden');
+        resetBtn.classList.remove('hidden');
+      } else {
+        archiveBadge.classList.add('hidden');
+        resetBtn.classList.add('hidden');
+      }
+    }
+
     // Hoofdweergave opbouwen
     function render() {
       if (!appData || !appData.periods) return;
@@ -338,13 +477,28 @@
         totalStudieHours: 0, totalDaysLogged: 0
       };
       const q = searchQuery.trim().toLowerCase();
+      const activeDate = appData.selectedDate || appData.latestDate;
+
+      updateDateControls();
 
       const periodText = formatPeriodLabel(
         currentPeriod,
         appData.labels && appData.labels[currentPeriod],
-        appData.latestDate
+        activeDate
       );
       document.getElementById('periodLabel').textContent = periodText;
+
+      // Toon waarschuwing als de gebruiker een kalenderdag kiest zonder gegevens
+      const noDataBanner = document.getElementById('noDataBanner');
+      const noDataText = document.getElementById('noDataText');
+      if (currentPeriod === 'day' && appData.hasDataForSelectedDate === false) {
+        noDataText.textContent = 'Geen studiegegevens gelogd voor ' + formatPeriodLabel('day', activeDate, activeDate) + '.';
+        noDataBanner.classList.remove('hidden');
+        noDataBanner.classList.add('flex');
+      } else {
+        noDataBanner.classList.add('hidden');
+        noDataBanner.classList.remove('flex');
+      }
 
       const isDayView = currentPeriod === 'day';
       const recordDayPanel = document.getElementById('recordDayPanel');
@@ -400,7 +554,6 @@
       }
     }
 
-    // Render klassen of leerkrachten lijst
     function renderList(elId, items, q, isTeacher) {
       const el = document.getElementById(elId);
       const max = (items[0] && items[0].hours) || 1;
@@ -447,7 +600,6 @@
       }).join('');
     }
 
-    // Render recorddagen (meeste studie op 1 dag)
     function renderRecordDays(items, q) {
       const el = document.getElementById('recordDayList');
       if (!Array.isArray(items)) {
@@ -479,7 +631,9 @@
             '<div class="min-w-0">' +
               '<div class="flex items-baseline justify-between gap-2">' +
                 '<span class="truncate text-sm font-bold text-slate-100">' + esc(item.name) + '</span>' +
-                '<span class="whitespace-nowrap text-xs text-slate-400">' + esc(item.dateLabel) + '</span>' +
+                '<button type="button" data-open-date="' + esc(item.date) + '" class="whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-medium text-sky-300 transition hover:bg-sky-400/15 hover:text-sky-200" title="Bekijk deze dag">' +
+                  esc(item.dateLabel) + ' &nearr;' +
+                '</button>' +
               '</div>' +
               '<div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">' +
                 '<div class="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300" style="width:' + pct + '%"></div>' +
@@ -491,7 +645,6 @@
       }).join('');
     }
 
-    // Render Studielokaal sectie: 'Per klas' of 'Alle lokalen'
     function renderRoomsSection(classRooms, allRooms, q, isDayView) {
       const stackedEl = document.getElementById('roomStacked');
       const listEl = document.getElementById('roomList');
@@ -501,7 +654,6 @@
         stackedEl.classList.remove('flex');
         stackedEl.innerHTML = '';
 
-        // Bij Dag-weergave over de volledige breedte tonen in 2 kolommen op grotere schermen
         listEl.className = isDayView
           ? 'grid grid-cols-1 gap-2.5 md:grid-cols-2'
           : 'flex flex-col gap-2.5';
@@ -509,7 +661,7 @@
         if (!Array.isArray(classRooms)) {
           listEl.innerHTML =
             '<div class="col-span-full rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-center text-sm text-amber-200">' +
-              'Update eerst <strong>Code.gs</strong> in Apps Script en publiceer een <strong>Nieuwe versie</strong> om het studielokaal per klas (Refter, OLC, Studio, A205...) te laden.' +
+              'Update eerst <strong>Code.gs</strong> in Apps Script en publiceer een <strong>Nieuwe versie</strong> om het studielokaal per klas te laden.' +
             '</div>';
           return;
         }
@@ -603,16 +755,12 @@
     // Event listeners voor periode-tabs
     document.querySelectorAll('.period-tab').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        document.querySelectorAll('.period-tab').forEach(function (b) {
-          b.className = 'period-tab flex-1 rounded-xl px-3.5 py-2 text-sm font-semibold text-slate-400 transition hover:text-slate-100 sm:flex-none';
-        });
-        btn.className = 'period-tab flex-1 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-400 px-3.5 py-2 text-sm font-semibold text-slate-950 transition sm:flex-none';
-        currentPeriod = btn.dataset.period;
+        setActivePeriodTab(btn.dataset.period);
         render();
       });
     });
 
-    // Event listeners voor Studielokaal modus ('Per klas' vs 'Alle lokalen')
+    // Event listeners voor Studielokaal modus
     document.querySelectorAll('.room-mode-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         document.querySelectorAll('.room-mode-btn').forEach(function (b) {
@@ -624,49 +772,146 @@
       });
     });
 
-    // Klikken op een klas of lokaal-badge om snel te filteren
-    document.addEventListener('click', function (e) {
-      const target = e.target.closest('[data-filter-val]');
-      if (target) {
-        toggleSearchFilter(target.dataset.filterVal);
+    // Datum kiezen via kalender
+    document.getElementById('datePicker').addEventListener('change', function (e) {
+      const val = e.target.value;
+      if (val && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
+        setActivePeriodTab('day');
+        loadData(val);
       }
     });
 
-    // Zoekveld
+    // Datum kiezen via dropdown met gelogde dagen
+    document.getElementById('loggedDatesSelect').addEventListener('change', function (e) {
+      const val = e.target.value;
+      if (val && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
+        setActivePeriodTab('day');
+        loadData(val);
+      }
+    });
+
+    // Vorige / volgende gelogde dag knoppen
+    document.getElementById('prevDateBtn').addEventListener('click', function () {
+      if (!availableDates.length) return;
+      const active = (appData && appData.selectedDate) || availableDates[0];
+      const idx = availableDates.indexOf(active);
+      if (idx === -1) {
+        const older = availableDates.find(function (d) { return d < active; });
+        if (older) { setActivePeriodTab('day'); loadData(older); }
+      } else if (idx < availableDates.length - 1) {
+        setActivePeriodTab('day');
+        loadData(availableDates[idx + 1]);
+      }
+    });
+
+    document.getElementById('nextDateBtn').addEventListener('click', function () {
+      if (!availableDates.length) return;
+      const active = (appData && appData.selectedDate) || availableDates[0];
+      const idx = availableDates.indexOf(active);
+      if (idx === -1) {
+        const newer = availableDates.slice().reverse().find(function (d) { return d > active; });
+        if (newer) { setActivePeriodTab('day'); loadData(newer); }
+      } else if (idx > 0) {
+        setActivePeriodTab('day');
+        loadData(availableDates[idx - 1]);
+      }
+    });
+
+    // Terug naar nieuwste gelogde dag
+    function resetToLatestDay() {
+      setActivePeriodTab('day');
+      loadData('');
+    }
+    document.getElementById('resetDateBtn').addEventListener('click', resetToLatestDay);
+    document.getElementById('noDataResetBtn').addEventListener('click', resetToLatestDay);
+
+    // Klikken op een klas/lokaal-badge OF een record-datum
+    document.addEventListener('click', function (e) {
+      const openDateTarget = e.target.closest('[data-open-date]');
+      if (openDateTarget) {
+        const d = openDateTarget.dataset.openDate;
+        if (d) {
+          setActivePeriodTab('day');
+          loadData(d);
+        }
+        return;
+      }
+
+      const filterTarget = e.target.closest('[data-filter-val]');
+      if (filterTarget) {
+        toggleSearchFilter(filterTarget.dataset.filterVal);
+      }
+    });
+
+    // Tekst zoekveld
     document.getElementById('searchInput').addEventListener('input', function (e) {
       searchQuery = e.target.value;
       render();
     });
 
-    // Live data ophalen met veilige cache en time-out
-    async function loadData() {
+    // Live data ophalen (standaard nieuwste dag, of specifieke datum via ?date=YYYY-MM-DD)
+    async function loadData(dateIso) {
+      const targetDate = typeof dateIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? dateIso : '';
+      selectedDate = targetDate;
+
       const labelEl = document.getElementById('periodLabel');
-      const cached = localStorage.getItem('hhc_stats_cache_v3');
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached);
-          if (parsed && parsed.periods) {
-            appData = parsed;
-            render();
-          } else {
-            localStorage.removeItem('hhc_stats_cache_v3');
+      const loadingBadge = document.getElementById('dateLoadingBadge');
+
+      // Direct tonen vanuit geheugencache indien eerder opgehaald
+      const memKey = targetDate || '__latest__';
+      if (memoryCacheByDate[memKey]) {
+        appData = memoryCacheByDate[memKey];
+        updateUrlDateParam(appData.selectedDate, appData.latestDate);
+        render();
+        return;
+      }
+
+      // Voor eerste start zonder datum: toon localStorage cache voor snelle weergave
+      if (!targetDate && !appData) {
+        const cached = localStorage.getItem(LOCAL_CACHE_KEY);
+        if (cached) {
+          try {
+            const parsed = JSON.parse(cached);
+            if (parsed && parsed.periods) {
+              appData = parsed;
+              render();
+            } else {
+              localStorage.removeItem(LOCAL_CACHE_KEY);
+            }
+          } catch (err) {
+            localStorage.removeItem(LOCAL_CACHE_KEY);
           }
-        } catch (err) {
-          localStorage.removeItem('hhc_stats_cache_v3');
         }
       }
+
+      if (appData) {
+        loadingBadge.classList.remove('hidden');
+      }
+
+      const fetchUrl = targetDate
+        ? API_URL + '?date=' + encodeURIComponent(targetDate)
+        : API_URL;
 
       const controller = new AbortController();
       const timeoutId = setTimeout(function () { controller.abort(); }, 12000);
 
       try {
-        const res = await fetch(API_URL, { signal: controller.signal });
+        const res = await fetch(fetchUrl, { signal: controller.signal });
         clearTimeout(timeoutId);
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (!data || !data.periods) throw new Error('Ongeldige JSON-structuur ontvangen');
+
         appData = data;
-        localStorage.setItem('hhc_stats_cache_v3', JSON.stringify(appData));
+        memoryCacheByDate[memKey] = data;
+        if (data.selectedDate) {
+          memoryCacheByDate[data.selectedDate] = data;
+        }
+        if (!targetDate) {
+          localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(data));
+        }
+
+        updateUrlDateParam(data.selectedDate, data.latestDate);
         render();
       } catch (err) {
         clearTimeout(timeoutId);
@@ -676,10 +921,15 @@
             ? 'Time-out: Google Apps Script reageert niet.'
             : 'Kon live data niet laden (' + err.message + ').';
         }
+      } finally {
+        loadingBadge.classList.add('hidden');
       }
     }
 
-    loadData();
+    // Start met ?date=YYYY-MM-DD uit de adresbalk indien aanwezig
+    const initialParams = new URLSearchParams(window.location.search);
+    const initialDate = initialParams.get('date') || '';
+    loadData(initialDate);
   </script>
 </body>
 </html>
