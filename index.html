@@ -59,7 +59,7 @@
 
     <!-- Statusbalk en zoekveld -->
     <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <span id="periodLabel" class="text-sm font-medium text-slate-400">Laden...</span>
+      <span id="periodLabel" class="text-base font-semibold text-slate-200">Laden...</span>
       <input
         id="searchInput"
         type="search"
@@ -116,15 +116,15 @@
     </section>
 
     <!-- Rij 2: Recorddagen & Studielokalen -->
-    <section class="mb-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
-      <div class="rounded-2xl border border-white/10 bg-[#131b31] p-5 shadow-lg shadow-black/20">
+    <section id="row2Grid" class="mb-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <div id="recordDayPanel" class="rounded-2xl border border-white/10 bg-[#131b31] p-5 shadow-lg shadow-black/20">
         <h2 class="mb-4 text-lg font-bold text-slate-100">&#128293; Meeste Studie op &eacute;&eacute;n Dag</h2>
         <div id="recordDayList" class="flex flex-col gap-2.5">
           <div class="py-6 text-center text-sm text-slate-400">Gegevens laden...</div>
         </div>
       </div>
 
-      <div class="rounded-2xl border border-white/10 bg-[#131b31] p-5 shadow-lg shadow-black/20">
+      <div id="roomPanel" class="rounded-2xl border border-white/10 bg-[#131b31] p-5 shadow-lg shadow-black/20">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-lg font-bold text-slate-100">&#127979; Studielokaal</h2>
           <!-- Schakelaar: Per klas of Alle lokalen -->
@@ -204,6 +204,74 @@
       return d.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short', year: 'numeric' });
     }
 
+    // Eerste letter omzetten naar een hoofdletter
+    function capitalize(str) {
+      if (!str) return '';
+      return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    // ISO-datum (YYYY-MM-DD) veilig omzetten naar lokale Date
+    function parseIsoDate(iso) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
+      if (!m) return null;
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
+
+    // Natuurlijk periodelabel opbouwen (zonder "Periode:")
+    function formatPeriodLabel(period, rawLabel, latestDate) {
+      const text = String(rawLabel || '').trim();
+
+      if (period === 'day') {
+        const d = parseIsoDate(text) || parseIsoDate(latestDate);
+        if (d) {
+          return capitalize(d.toLocaleDateString('nl-BE', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric'
+          }));
+        }
+        return text || 'Dag';
+      }
+
+      if (period === 'week') {
+        const isoMatch = text.match(/(\d{4}-\d{2}-\d{2})/);
+        const start = isoMatch ? parseIsoDate(isoMatch[1]) : null;
+        if (start) {
+          // Schoolweek: maandag t/m vrijdag (+4 dagen)
+          const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 4);
+          const startDay = start.getDate();
+          const endDay = end.getDate();
+          const startMonth = start.toLocaleDateString('nl-BE', { month: 'long' });
+          const endMonth = end.toLocaleDateString('nl-BE', { month: 'long' });
+
+          if (start.getMonth() === end.getMonth()) {
+            return 'Week van ' + startDay + '-' + endDay + ' ' + startMonth;
+          }
+          return 'Week van ' + startDay + ' ' + startMonth + ' - ' + endDay + ' ' + endMonth;
+        }
+        return text || 'Week';
+      }
+
+      if (period === 'month') {
+        const ymMatch = /^(\d{4})-(\d{2})/.exec(text);
+        if (ymMatch) {
+          const d = new Date(Number(ymMatch[1]), Number(ymMatch[2]) - 1, 1);
+          return capitalize(d.toLocaleDateString('nl-BE', {
+            month: 'long',
+            year: 'numeric'
+          }));
+        }
+        return text || 'Maand';
+      }
+
+      if (period === 'year') {
+        return text || 'Schooljaar';
+      }
+
+      return text;
+    }
+
     // Kleurstijl per type studielokaal (Refter, OLC, Studio, Naar huis, of klaslokaal zoals A205)
     function getRoomStyle(roomName) {
       const s = String(roomName || '').toLowerCase();
@@ -271,8 +339,25 @@
       };
       const q = searchQuery.trim().toLowerCase();
 
-      const periodText = (appData.labels && appData.labels[currentPeriod]) || currentPeriod;
-      document.getElementById('periodLabel').textContent = 'Periode: ' + periodText;
+      const periodText = formatPeriodLabel(
+        currentPeriod,
+        appData.labels && appData.labels[currentPeriod],
+        appData.latestDate
+      );
+      document.getElementById('periodLabel').textContent = periodText;
+
+      const isDayView = currentPeriod === 'day';
+      const recordDayPanel = document.getElementById('recordDayPanel');
+      const row2Grid = document.getElementById('row2Grid');
+      if (recordDayPanel && row2Grid) {
+        if (isDayView) {
+          recordDayPanel.classList.add('hidden');
+          row2Grid.classList.remove('lg:grid-cols-2');
+        } else {
+          recordDayPanel.classList.remove('hidden');
+          row2Grid.classList.add('lg:grid-cols-2');
+        }
+      }
 
       const topC = p.classes && p.classes[0];
       document.getElementById('topClass').textContent = topC ? topC.name : '\u2014';
@@ -291,8 +376,10 @@
 
       renderList('classList', p.classes || [], q, false);
       renderList('teacherList', p.teachers || [], q, true);
-      renderRecordDays(p.recordDays, q);
-      renderRoomsSection(p.classRooms, p.rooms, q);
+      if (!isDayView) {
+        renderRecordDays(p.recordDays, q);
+      }
+      renderRoomsSection(p.classRooms, p.rooms, q, isDayView);
 
       const gradeEl = document.getElementById('gradeList');
       const grades = p.grades || [];
@@ -405,7 +492,7 @@
     }
 
     // Render Studielokaal sectie: 'Per klas' of 'Alle lokalen'
-    function renderRoomsSection(classRooms, allRooms, q) {
+    function renderRoomsSection(classRooms, allRooms, q, isDayView) {
       const stackedEl = document.getElementById('roomStacked');
       const listEl = document.getElementById('roomList');
 
@@ -414,9 +501,14 @@
         stackedEl.classList.remove('flex');
         stackedEl.innerHTML = '';
 
+        // Bij Dag-weergave over de volledige breedte tonen in 2 kolommen op grotere schermen
+        listEl.className = isDayView
+          ? 'grid grid-cols-1 gap-2.5 md:grid-cols-2'
+          : 'flex flex-col gap-2.5';
+
         if (!Array.isArray(classRooms)) {
           listEl.innerHTML =
-            '<div class="rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-center text-sm text-amber-200">' +
+            '<div class="col-span-full rounded-xl border border-amber-400/20 bg-amber-400/10 p-4 text-center text-sm text-amber-200">' +
               'Update eerst <strong>Code.gs</strong> in Apps Script en publiceer een <strong>Nieuwe versie</strong> om het studielokaal per klas (Refter, OLC, Studio, A205...) te laden.' +
             '</div>';
           return;
@@ -431,7 +523,7 @@
         });
 
         if (!filtered.length) {
-          listEl.innerHTML = '<div class="py-6 text-center text-sm text-slate-400">Geen klassen of lokalen gevonden.</div>';
+          listEl.innerHTML = '<div class="col-span-full py-6 text-center text-sm text-slate-400">Geen klassen of lokalen gevonden.</div>';
           return;
         }
 
@@ -460,6 +552,8 @@
       }
 
       // Modus: 'Alle lokalen'
+      listEl.className = 'flex flex-col gap-2.5';
+
       if (!Array.isArray(allRooms) || !allRooms.length) {
         stackedEl.classList.add('hidden');
         stackedEl.classList.remove('flex');
