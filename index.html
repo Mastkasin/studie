@@ -962,7 +962,7 @@
   </div>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbwRmz0dGPVUkFzaPIdYDiVi9wS2WY1zWsxMj_7pWqor5goEJ2oMvFH5Xps_XAydAcytfg/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzmHTHYS3s1K23gO5e8UHgMLpKCNdDX89tDXiP8wbHgAK8KVl4b_pq0wM9w2-8UYRpQjA/exec';
     const LOCAL_CACHE_KEY = 'hhc_stats_cache_v4';
 
     let appData = null;
@@ -973,6 +973,7 @@
     let calendarViewYear = 2026;
     let calendarViewMonth = 11;
     let calendarOpen = false;
+    let lastFetchedAtMs = 0;
     const memoryCacheByDate = {};
 
     function parseIsoDate(iso) {
@@ -1286,7 +1287,8 @@
           'HHC Studie Stats \u2022 Voorbeeldmodus in preview (live API wordt geladen op GitHub Pages)';
       } else if (appData.updatedAt) {
         document.getElementById('updatedFooter').textContent =
-          'HHC Studie Stats \u2022 Laatst bijgewerkt: ' + new Date(appData.updatedAt).toLocaleString('nl-BE');
+          'HHC Studie Stats \u2022 Laatst bijgewerkt: ' + new Date(appData.updatedAt).toLocaleString('nl-BE') +
+          ' \u2022 Ververst automatisch elke dag om 09:00';
       }
     }
 
@@ -1547,14 +1549,16 @@
     document.getElementById('calLatestJumpBtn').addEventListener('click', function (e) {
       e.stopPropagation();
       closeCalendarPopover();
-      loadData('');
+      setActivePeriodTab('day');
+      loadData('', false);
     });
 
     document.getElementById('prevDayBtn').addEventListener('click', function () {
       const target = this.dataset.targetDate;
       if (target) {
         closeCalendarPopover();
-        loadData(target);
+        setActivePeriodTab('day');
+        loadData(target, false);
       }
     });
 
@@ -1562,20 +1566,23 @@
       const target = this.dataset.targetDate;
       if (target) {
         closeCalendarPopover();
-        loadData(target);
+        setActivePeriodTab('day');
+        loadData(target, false);
       }
     });
 
     document.getElementById('latestDayBtn').addEventListener('click', function () {
       closeCalendarPopover();
-      loadData('');
+      setActivePeriodTab('day');
+      loadData('', false);
     });
 
     document.addEventListener('click', function (e) {
       const calDateBtn = e.target.closest('[data-cal-date]');
       if (calDateBtn) {
         closeCalendarPopover();
-        loadData(calDateBtn.dataset.calDate);
+        setActivePeriodTab('day');
+        loadData(calDateBtn.dataset.calDate, false);
         return;
       }
 
@@ -1586,7 +1593,7 @@
       const jumpTarget = e.target.closest('[data-jump-date]');
       if (jumpTarget) {
         setActivePeriodTab('day');
-        loadData(jumpTarget.dataset.jumpDate);
+        loadData(jumpTarget.dataset.jumpDate, false);
         return;
       }
 
@@ -1739,7 +1746,7 @@
       };
     }
 
-    async function loadData(dateIso) {
+    async function loadData(dateIso, forceRefresh) {
       const targetDate = typeof dateIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? dateIso : '';
       selectedDate = targetDate;
 
@@ -1747,14 +1754,14 @@
       const loadingBadge = document.getElementById('dateLoadingBadge');
 
       const memKey = targetDate || '__latest__';
-      if (memoryCacheByDate[memKey]) {
+      if (!forceRefresh && memoryCacheByDate[memKey]) {
         appData = memoryCacheByDate[memKey];
         updateUrlDateParam(appData.selectedDate, appData.latestDate);
         render();
         return;
       }
 
-      if (!targetDate && !appData) {
+      if (!forceRefresh && !targetDate && !appData) {
         try {
           const cached = localStorage.getItem(LOCAL_CACHE_KEY);
           if (cached) {
@@ -1778,7 +1785,7 @@
         : API_URL;
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(function () { controller.abort(); }, 12000);
+      const timeoutId = setTimeout(function () { controller.abort(); }, 20000);
 
       try {
         const res = await fetch(fetchUrl, {
@@ -1792,6 +1799,7 @@
         if (!data || !data.periods) throw new Error('Ongeldige JSON-structuur ontvangen');
 
         appData = data;
+        lastFetchedAtMs = Date.now();
         memoryCacheByDate[memKey] = data;
         if (data.selectedDate) {
           memoryCacheByDate[data.selectedDate] = data;
@@ -1817,15 +1825,48 @@
           labelEl.textContent = err && err.name === 'AbortError'
             ? 'Time-out: Google Apps Script reageert niet.'
             : 'Kon live data niet laden. Controleer je internetverbinding of Apps Script URL.';
+        } else if (targetDate) {
+          labelEl.textContent = 'Kon ' + formatDate(targetDate) + ' niet laden (probeer opnieuw).';
         }
       } finally {
         loadingBadge.classList.add('hidden');
       }
     }
 
+    // Automatisch verversen: elke dag om 09:00 (ook als het tabblad op dat moment in slaapstand stond)
+    function performAutoRefresh() {
+      const wasOnLatest = !selectedDate || (appData && selectedDate === appData.latestDate);
+      loadData(wasOnLatest ? '' : selectedDate, true);
+    }
+
+    function scheduleNineAmRefresh() {
+      const now = new Date();
+      const nextNine = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 0, 5, 0);
+      if (now.getTime() >= nextNine.getTime()) {
+        nextNine.setDate(nextNine.getDate() + 1);
+      }
+      const delay = nextNine.getTime() - now.getTime();
+      setTimeout(function () {
+        performAutoRefresh();
+        scheduleNineAmRefresh();
+      }, delay);
+    }
+
+    scheduleNineAmRefresh();
+
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && lastFetchedAtMs > 0) {
+        const now = new Date();
+        const todayNine = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 0, 5, 0);
+        if (now.getTime() >= todayNine.getTime() && lastFetchedAtMs < todayNine.getTime()) {
+          performAutoRefresh();
+        }
+      }
+    });
+
     const initialParams = new URLSearchParams(window.location.search);
     const initialDate = initialParams.get('date') || '';
-    loadData(initialDate);
+    loadData(initialDate, false);
   </script>
 </body>
 </html>
